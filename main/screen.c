@@ -681,7 +681,10 @@ static void screen_update_cb(lv_timer_t * timer)
     bool is_identify_mode = module->identify_mode_time_ms > 0;
 
     bool enable_display = false;
-    if (display_timeout_config < 0) {
+    if (module->sleep_phase != 0) {
+        // sleep mode: screen off; a button press shows it briefly
+        enable_display = inactive_time < BUTTON_WAKE_MS || is_identify_mode;
+    } else if (display_timeout_config < 0) {
         // display always on
         enable_display = true;
     } else if (display_timeout_config == 0) {

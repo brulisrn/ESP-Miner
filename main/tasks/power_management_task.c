@@ -1,4 +1,6 @@
 #include "esp_log.h"
+#include "esp_timer.h"
+#include <math.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "global_state.h"
@@ -18,6 +20,7 @@
 #define MAX_TEMP 90.0
 #define THROTTLE_TEMP 75.0
 #define SAFE_TEMP 45.0
+#define SLEEP_COOLDOWN_MS (5 * 60 * 1000)  // sleep mode: fan keeps running this long after the ASICs stop
 // A failed temperature read returns -1, which no overheat check can catch. While
 // the ASIC is running, a sensor that keeps failing this long stops mining.
 #define SENSOR_LOSS_MS 3000
@@ -160,6 +163,31 @@ void POWER_MANAGEMENT_task(void * pvParameters)
         power_management->chip_temp2_avg = Thermal_get_chip_temp2(GLOBAL_STATE);
 
         power_management->vr_temp = Power_get_vreg_temp(GLOBAL_STATE);
+        // Sleep mode: chip temp reached the limit -> pause (ASICs off), fan cooldown, then fan/screen off.
+        // Mining comes back on resume (/api/system/resume) or a restart.
+        {
+            uint16_t sleep_temp = nvs_config_get_u16(NVS_CONFIG_SLEEP_TEMP);
+            float hottest = fmaxf(power_management->chip_temp_avg, power_management->chip_temp2_avg);
+            if (sys_module->sleep_phase == 0 && sleep_temp > 0 && !is_paused && GLOBAL_STATE->ASIC_initalized &&
+                !GLOBAL_STATE->SELF_TEST_MODULE.is_active && hottest >= sleep_temp) {
+                sys_module->sleep_phase = 1;
+                sys_module->sleep_start_us = esp_timer_get_time();
+                sys_module->sleep_trigger_temp = hottest;
+                sys_module->mining_paused = true;
+                ESP_LOGW(TAG, "SLEEP MODE: chip %.1fC reached limit %uC - ASICs off, fan cooldown %ds, then off",
+                         hottest, sleep_temp, SLEEP_COOLDOWN_MS / 1000);
+            }
+            if (sys_module->sleep_phase != 0 && !sys_module->mining_paused) {
+                ESP_LOGW(TAG, "Woken from sleep mode - resuming mining");
+                sys_module->sleep_phase = 0;
+            }
+            if (sys_module->sleep_phase == 1 &&
+                esp_timer_get_time() - sys_module->sleep_start_us >= (int64_t) SLEEP_COOLDOWN_MS * 1000) {
+                ESP_LOGW(TAG, "Sleep mode: cooldown done - fan and screen off");
+                sys_module->sleep_phase = 2;
+            }
+        }
+
         // User pause, hardware fault, or all pools unreachable
         bool wants_stop = sys_module->mining_paused || sys_module->hardware_fault || sys_module->pools_unavailable;
         if (wants_stop && !is_paused) {

@@ -106,6 +106,10 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     yyjson_mut_obj_add_double(doc, root, "totalLog2Work", SYSTEM_noinit_get_total_log2_work());
     yyjson_mut_obj_add_float(doc, root, "cpuUsage", g->SYSTEM_MODULE.cpu_usage);
     yyjson_mut_obj_add_bool(doc, root, "miningPaused", g->SYSTEM_MODULE.mining_paused);
+    yyjson_mut_obj_add_uint(doc, root, "sleepTemp", nvs_config_get_u16(NVS_CONFIG_SLEEP_TEMP));
+    yyjson_mut_obj_add_bool(doc, root, "sleeping", g->SYSTEM_MODULE.sleep_phase != 0);
+    yyjson_mut_obj_add_str(doc, root, "sleepPhase",
+                           g->SYSTEM_MODULE.sleep_phase == 1 ? "cooling" : (g->SYSTEM_MODULE.sleep_phase == 2 ? "asleep" : "awake"));
     yyjson_mut_obj_add_int(doc, root, "overheat_mode", g->SYSTEM_MODULE.overheat_mode ? 1 : 0);
     yyjson_mut_obj_add_int(doc, root, "isFirmwareUpdate", g->SYSTEM_MODULE.is_firmware_update ? 1 : 0);
     yyjson_mut_obj_add_int(doc, root, "firmwareUpdatePercent", g->SYSTEM_MODULE.firmware_update_percent);

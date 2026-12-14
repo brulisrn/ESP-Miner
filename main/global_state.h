@@ -81,6 +81,10 @@ typedef struct SystemModule
     uint8_t current_difficulty_power;
     bool overheat_mode;
     bool mining_paused;
+    // sleep mode (custom): 0 = awake, 1 = cooling (ASICs off, fan 100%), 2 = asleep (fan off, screen off)
+    uint8_t sleep_phase;
+    int64_t sleep_start_us;
+    float sleep_trigger_temp;
     bool pools_unavailable;
     uint16_t power_fault;
     uint32_t lastClockSync;

@@ -70,6 +70,10 @@ void FAN_CONTROLLER_task(void * pvParameters)
     while (1) {
         if (nvs_config_get_bool(NVS_CONFIG_OVERHEAT_MODE)) {
             update_fan_speed(GLOBAL_STATE, 100.0f, "Overheat");
+        } else if (GLOBAL_STATE->SYSTEM_MODULE.sleep_phase == 1) {
+            update_fan_speed(GLOBAL_STATE, 100.0f, "Sleep cooldown");
+        } else if (GLOBAL_STATE->SYSTEM_MODULE.sleep_phase == 2) {
+            update_fan_speed(GLOBAL_STATE, 0.0f, "Asleep");
         } else if (GLOBAL_STATE->SYSTEM_MODULE.mining_paused) {
             update_fan_speed(GLOBAL_STATE, 30.0f, "Paused");
         } else if (GLOBAL_STATE->SYSTEM_MODULE.pools_unavailable) {
