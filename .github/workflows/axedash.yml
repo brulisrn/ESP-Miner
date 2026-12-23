@@ -1,0 +1,53 @@
+# Builds the sleep-mode firmware and publishes it as the "axedash" release,
+# which AxeDash downloads from for its one-button update.
+name: AxeDash build
+on:
+  push:
+    branches: [sleep-mode]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: axedash-release
+  cancel-in-progress: true
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        submodules: 'recursive'
+    - name: Version
+      run: |
+        VER="sleep-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+        echo "$VER" > version.txt
+        echo "VER=$VER" >> $GITHUB_ENV
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24.14.0'
+    - name: Build web dist
+      working-directory: ./main/http_server/axe-os
+      run: |
+        npm ci
+        npm run build
+    - name: esp-idf build
+      uses: espressif/esp-idf-ci-action@v1
+      with:
+        esp_idf_version: v6.1
+        target: esp32s3
+        command: GITHUB_ACTIONS="true" idf.py build && python tools/test_ca_bundle.py --build-dir build
+        path: '.'
+    - name: Publish the axedash release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        mkdir out
+        cp build/esp-miner.bin out/esp-miner.bin
+        if [ -f build/www.bin ]; then cp build/www.bin out/www.bin; fi
+        cp version.txt out/version.txt
+        gh release delete axedash --cleanup-tag -y || true
+        gh release create axedash out/* --target "$GITHUB_SHA" --latest=false \
+          --title "AxeDash build $VER" \
+          --notes "Sleep-mode firmware for Bitaxes, built from ${GITHUB_SHA::7}. AxeDash installs this with its one-button update."
